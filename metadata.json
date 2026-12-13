@@ -1,0 +1,6 @@
+{
+  "name": "Bingo Solidario",
+  "description": "Plataforma práctica para organizar bingos a beneficio, adjuntar premios, ofrecer y vender cartones virtuales y realizar sorteos en vivo con balota animada.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,468 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'fredywladimirfl@gmail.com'
+      );
+    }
+
+    function isEventOwner(eventId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/events/$(eventId)) &&
+        get(/databases/$(database)/documents/events/$(eventId)).data.ownerId == request.auth.uid;
+    }
+
+    function isPublicEventOwner(eventId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/publicEvents/$(eventId)) &&
+        get(/databases/$(database)/documents/publicEvents/$(eventId)).data.ownerId == request.auth.uid;
+    }
+
+    function hasValidTransferFields(data) {
+      return (!('transferHolder' in data) || (data.transferHolder is string && data.transferHolder.size() <= 100)) &&
+        (!('transferRut' in data) || (data.transferRut is string && data.transferRut.size() <= 32)) &&
+        (!('transferBank' in data) || (data.transferBank is string && data.transferBank.size() <= 80)) &&
+        (!('transferAccountType' in data) || (data.transferAccountType is string && data.transferAccountType.size() <= 60)) &&
+        (!('transferAccountNumber' in data) || (data.transferAccountNumber is string && data.transferAccountNumber.size() <= 60)) &&
+        (!('transferEmail' in data) || (data.transferEmail is string && data.transferEmail.size() <= 100)) &&
+        (!('transferWhatsapp' in data) || (data.transferWhatsapp is string && data.transferWhatsapp.size() <= 40));
+    }
+
+    function isValidWinPattern(pattern) {
+      return pattern in [
+        'line', 'four_corners', 'full',
+        'letter_x', 'letter_l', 'letter_c', 'letter_o', 'letter_u',
+        'any_column', 'col_b', 'col_i', 'col_n', 'col_g', 'col_o',
+        'any_diagonal', 'diag_main', 'diag_anti'
+      ];
+    }
+
+    function hasValidBinguitoEventFields(data) {
+      return (!('binguitoPrice' in data) || (data.binguitoPrice is number && data.binguitoPrice >= 0 && data.binguitoPrice <= 1000000)) &&
+        (!('binguitoWinMode' in data) || isValidWinPattern(data.binguitoWinMode)) &&
+        (!('binguitoDrawnNumbers' in data) || (
+          data.binguitoDrawnNumbers is list &&
+          data.binguitoDrawnNumbers.size() <= 75 &&
+          (data.binguitoDrawnNumbers.size() == 0 || (
+            data.binguitoDrawnNumbers[0] is int &&
+            data.binguitoDrawnNumbers[0] >= 1 &&
+            data.binguitoDrawnNumbers[0] <= 75
+          ))
+        )) &&
+        (!('binguitoLastDrawnNumber' in data) || (
+          data.binguitoLastDrawnNumber is int &&
+          data.binguitoLastDrawnNumber >= 0 &&
+          data.binguitoLastDrawnNumber <= 75
+        ));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidBenefitEvent(data, eventId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'cause', 'eventDate', 'currency',
+          'cardPrice', 'goalAmount', 'winMode', 'status',
+          'drawnNumbers', 'lastDrawnNumber', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'cause', 'eventDate', 'currency',
+          'cardPrice', 'goalAmount', 'winMode', 'status',
+          'drawnNumbers', 'lastDrawnNumber',
+          'binguitoPrice', 'binguitoWinMode', 'binguitoDrawnNumbers', 'binguitoLastDrawnNumber',
+          'transferHolder', 'transferRut', 'transferBank',
+          'transferAccountType', 'transferAccountNumber', 'transferEmail', 'transferWhatsapp',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == eventId &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.cause is string && data.cause.size() <= 500 &&
+        data.eventDate is string && data.eventDate.size() <= 64 &&
+        data.currency in ['USD', 'CLP', 'PEN', 'MXN', 'ARS', 'COP', 'EUR'] &&
+        data.cardPrice is number && data.cardPrice >= 0 && data.cardPrice <= 1000000 &&
+        data.goalAmount is number && data.goalAmount >= 0 && data.goalAmount <= 100000000 &&
+        data.winMode is string && isValidWinPattern(data.winMode) &&
+        data.status in ['selling', 'live', 'archived'] &&
+        data.drawnNumbers is list &&
+        data.drawnNumbers.size() <= 75 &&
+        (data.drawnNumbers.size() == 0 || (
+          data.drawnNumbers[0] is int &&
+          data.drawnNumbers[0] >= 1 &&
+          data.drawnNumbers[0] <= 75
+        )) &&
+        data.lastDrawnNumber is int &&
+        data.lastDrawnNumber >= 0 &&
+        data.lastDrawnNumber <= 75 &&
+        hasValidBinguitoEventFields(data) &&
+        hasValidTransferFields(data) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublicEvent(data, eventId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'cause', 'eventDate', 'currency',
+          'cardPrice', 'winMode', 'status',
+          'drawnNumbers', 'lastDrawnNumber', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'cause', 'eventDate', 'currency',
+          'cardPrice', 'winMode', 'status',
+          'drawnNumbers', 'lastDrawnNumber',
+          'binguitoPrice', 'binguitoWinMode', 'binguitoDrawnNumbers', 'binguitoLastDrawnNumber',
+          'transferHolder', 'transferRut', 'transferBank',
+          'transferAccountType', 'transferAccountNumber', 'transferEmail', 'transferWhatsapp',
+          'updatedAt'
+        ]) &&
+        data.id == eventId &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.cause is string && data.cause.size() <= 500 &&
+        data.eventDate is string && data.eventDate.size() <= 64 &&
+        data.currency in ['USD', 'CLP', 'PEN', 'MXN', 'ARS', 'COP', 'EUR'] &&
+        data.cardPrice is number && data.cardPrice >= 0 && data.cardPrice <= 1000000 &&
+        data.winMode is string && isValidWinPattern(data.winMode) &&
+        data.status in ['selling', 'live', 'archived'] &&
+        data.drawnNumbers is list &&
+        data.drawnNumbers.size() <= 75 &&
+        (data.drawnNumbers.size() == 0 || (
+          data.drawnNumbers[0] is int &&
+          data.drawnNumbers[0] >= 1 &&
+          data.drawnNumbers[0] <= 75
+        )) &&
+        data.lastDrawnNumber is int &&
+        data.lastDrawnNumber >= 0 &&
+        data.lastDrawnNumber <= 75 &&
+        hasValidBinguitoEventFields(data) &&
+        hasValidTransferFields(data) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrize(data, eventId, prizeId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'eventId', 'title', 'description', 'sponsor',
+          'estimatedValue', 'roundOrder', 'winPattern', 'imageUrl',
+          'status', 'winnerCardCode', 'winnerName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'eventId', 'title', 'description', 'sponsor',
+          'estimatedValue', 'roundOrder', 'winPattern', 'gameType', 'imageUrl',
+          'status', 'winnerCardCode', 'winnerName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == prizeId &&
+        data.eventId == eventId &&
+        isValidId(data.id) &&
+        isValidId(data.eventId) &&
+        isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() <= 300 &&
+        data.sponsor is string && data.sponsor.size() <= 100 &&
+        data.estimatedValue is number && data.estimatedValue >= 0 && data.estimatedValue <= 100000000 &&
+        data.roundOrder is int && data.roundOrder >= 1 && data.roundOrder <= 100 &&
+        data.winPattern is string && isValidWinPattern(data.winPattern) &&
+        (!('gameType' in data) || data.gameType in ['bingo5', 'binguito5', 'binguito3']) &&
+        data.imageUrl is string && data.imageUrl.size() <= 300 &&
+        data.status in ['pending', 'won'] &&
+        data.winnerCardCode is string && data.winnerCardCode.size() <= 32 &&
+        data.winnerName is string && data.winnerName.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function hasValidCardNumbers(data) {
+      return (!('cardType' in data) || data.cardType in ['bingo5', 'binguito5', 'binguito3']) &&
+        data.numbers is list &&
+        (
+          (
+            (!('cardType' in data) || data.cardType in ['bingo5', 'binguito5']) &&
+            data.numbers.size() == 25 &&
+            data.numbers[0] is int && data.numbers[0] >= 1 && data.numbers[0] <= 15 &&
+            data.numbers[12] is int && data.numbers[12] == 0
+          ) ||
+          (
+            ('cardType' in data && data.cardType == 'binguito3') &&
+            data.numbers.size() == 9 &&
+            data.numbers[0] is int && data.numbers[0] >= 1 && data.numbers[0] <= 10 &&
+            data.numbers[4] is int && data.numbers[4] == 0
+          )
+        );
+    }
+
+    function isValidVirtualCard(data, eventId, cardId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'eventId', 'code', 'numbers', 'status',
+          'buyerName', 'buyerContact', 'pricePaid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'eventId', 'code', 'cardType', 'numbers', 'status',
+          'buyerName', 'buyerContact', 'pricePaid', 'transferRef', 'transferVerified',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == cardId &&
+        data.eventId == eventId &&
+        isValidId(data.id) &&
+        isValidId(data.eventId) &&
+        isValidId(data.ownerId) &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 32 &&
+        hasValidCardNumbers(data) &&
+        data.status in ['available', 'reserved', 'paid'] &&
+        data.buyerName is string && data.buyerName.size() <= 80 &&
+        data.buyerContact is string && data.buyerContact.size() <= 80 &&
+        data.pricePaid is number && data.pricePaid >= 0 && data.pricePaid <= 1000000 &&
+        (!('transferRef' in data) || (data.transferRef is string && data.transferRef.size() <= 80)) &&
+        (!('transferVerified' in data) || data.transferVerified is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublicTicket(data, eventId, cardId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'eventId', 'code', 'numbers', 'status', 'buyerAlias', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'eventId', 'code', 'cardType', 'numbers', 'status', 'buyerAlias', 'updatedAt'
+        ]) &&
+        data.id == cardId &&
+        data.eventId == eventId &&
+        isValidId(data.id) &&
+        isValidId(data.eventId) &&
+        isValidId(data.ownerId) &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 32 &&
+        hasValidCardNumbers(data) &&
+        data.status in ['available', 'reserved', 'paid'] &&
+        data.buyerAlias is string && data.buyerAlias.size() <= 40 &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /events (Organizer Private Workspace) ---
+    match /events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidId(eventId) &&
+        isValidBenefitEvent(incoming(), eventId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(eventId) &&
+        isValidBenefitEvent(incoming(), eventId) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().status != 'archived' || isAdmin()) &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid && (
+              // Action: Update event settings or bank transfer details
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'cause', 'eventDate', 'currency', 'cardPrice', 'binguitoPrice', 'goalAmount', 'winMode', 'binguitoWinMode', 'status',
+                'transferHolder', 'transferRut', 'transferBank', 'transferAccountType',
+                'transferAccountNumber', 'transferEmail', 'transferWhatsapp', 'updatedAt'
+              ]) ||
+              // Action: Draw ball or reset draw (Bingo 5x5 or Binguito 5x5)
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'drawnNumbers', 'lastDrawnNumber', 'status', 'winMode',
+                'binguitoDrawnNumbers', 'binguitoLastDrawnNumber', 'binguitoWinMode', 'updatedAt'
+              ])
+            )
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(eventId) && (existing().ownerId == request.auth.uid || isAdmin());
+
+      match /prizes/{prizeId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(prizeId) && (existing().ownerId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+        allow create: if isSignedIn() &&
+          isValidId(eventId) &&
+          isValidId(prizeId) &&
+          isValidPrize(incoming(), eventId, prizeId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isEventOwner(eventId);
+
+        allow update: if isSignedIn() &&
+          isValidId(eventId) &&
+          isValidId(prizeId) &&
+          isValidPrize(incoming(), eventId, prizeId) &&
+          incoming().id == existing().id &&
+          incoming().eventId == existing().eventId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              existing().ownerId == request.auth.uid &&
+              isEventOwner(eventId) && (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'title', 'description', 'sponsor', 'estimatedValue', 'roundOrder', 'winPattern', 'gameType', 'imageUrl', 'updatedAt'
+                ]) ||
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'winnerCardCode', 'winnerName', 'updatedAt'
+                ])
+              )
+            )
+          );
+
+        allow delete: if isSignedIn() && isValidId(eventId) && isValidId(prizeId) && (
+          isAdmin() || (existing().ownerId == request.auth.uid && isEventOwner(eventId))
+        );
+      }
+
+      match /cards/{cardId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(cardId) && (existing().ownerId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+        allow create: if isSignedIn() &&
+          isValidId(eventId) &&
+          isValidId(cardId) &&
+          isValidVirtualCard(incoming(), eventId, cardId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isEventOwner(eventId);
+
+        allow update: if isSignedIn() &&
+          isValidId(eventId) &&
+          isValidId(cardId) &&
+          isValidVirtualCard(incoming(), eventId, cardId) &&
+          incoming().id == existing().id &&
+          incoming().eventId == existing().eventId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().numbers == existing().numbers &&
+          incoming().code == existing().code &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              existing().ownerId == request.auth.uid &&
+              isEventOwner(eventId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'buyerName', 'buyerContact', 'pricePaid', 'transferRef', 'transferVerified', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isSignedIn() && isValidId(eventId) && isValidId(cardId) && (
+          isAdmin() || (existing().ownerId == request.auth.uid && isEventOwner(eventId))
+        );
+      }
+    }
+
+    // --- Collection: /publicEvents (Zero-PII Participant Share Links) ---
+    match /publicEvents/{eventId} {
+      // Direct link access only (no public list scraping)
+      allow get: if isValidId(eventId);
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidId(eventId) &&
+        isValidPublicEvent(incoming(), eventId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isEventOwner(eventId);
+
+      allow update: if isSignedIn() &&
+        isValidId(eventId) &&
+        isValidPublicEvent(incoming(), eventId) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (existing().ownerId == request.auth.uid && isEventOwner(eventId)));
+
+      allow delete: if isSignedIn() && isValidId(eventId) && (existing().ownerId == request.auth.uid || isAdmin());
+
+      match /prizes/{prizeId} {
+        allow get: if isValidId(eventId) && isValidId(prizeId);
+        allow list: if isValidId(eventId) && resource.data.eventId == eventId;
+
+        allow create: if isSignedIn() &&
+          isValidId(eventId) &&
+          isValidId(prizeId) &&
+          isValidPrize(incoming(), eventId, prizeId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isPublicEventOwner(eventId);
+
+        allow update: if isSignedIn() &&
+          isValidId(eventId) &&
+          isValidId(prizeId) &&
+          isValidPrize(incoming(), eventId, prizeId) &&
+          incoming().id == existing().id &&
+          incoming().eventId == existing().eventId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || (existing().ownerId == request.auth.uid && isPublicEventOwner(eventId)));
+
+        allow delete: if isSignedIn() && isValidId(eventId) && isValidId(prizeId) && (
+          isAdmin() || (existing().ownerId == request.auth.uid && isPublicEventOwner(eventId))
+        );
+      }
+
+      match /tickets/{cardId} {
+        allow get: if isValidId(eventId) && isValidId(cardId);
+        allow list: if isValidId(eventId) && resource.data.eventId == eventId;
+
+        allow create: if isSignedIn() &&
+          isValidId(eventId) &&
+          isValidId(cardId) &&
+          isValidPublicTicket(incoming(), eventId, cardId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          isPublicEventOwner(eventId);
+
+        allow update: if isSignedIn() &&
+          isValidId(eventId) &&
+          isValidId(cardId) &&
+          isValidPublicTicket(incoming(), eventId, cardId) &&
+          incoming().id == existing().id &&
+          incoming().eventId == existing().eventId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().numbers == existing().numbers &&
+          incoming().code == existing().code &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || (existing().ownerId == request.auth.uid && isPublicEventOwner(eventId)));
+
+        allow delete: if isSignedIn() && isValidId(eventId) && isValidId(cardId) && (
+          isAdmin() || (existing().ownerId == request.auth.uid && isPublicEventOwner(eventId))
+        );
+      }
+    }
+  }
+}

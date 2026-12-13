@@ -1,0 +1,173 @@
+{
+  "entities": {
+    "BenefitEvent": {
+      "title": "BenefitEvent",
+      "description": "Un evento de bingo a beneficio con configuración de recaudación, modalidad de juego, estado del sorteo y datos de transferencia.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "cause": { "type": "string", "maxLength": 500 },
+        "eventDate": { "type": "string", "maxLength": 64 },
+        "currency": { "type": "string", "enum": ["USD", "CLP", "PEN", "MXN", "ARS", "COP", "EUR"] },
+        "cardPrice": { "type": "number" },
+        "goalAmount": { "type": "number" },
+        "winMode": { "type": "string", "enum": ["line", "four_corners", "full", "letter_x", "letter_l", "letter_c", "letter_o", "letter_u", "any_column", "col_b", "col_i", "col_n", "col_g", "col_o", "any_diagonal", "diag_main", "diag_anti"] },
+        "status": { "type": "string", "enum": ["selling", "live", "archived"] },
+        "drawnNumbers": { "type": "array" },
+        "lastDrawnNumber": { "type": "number" },
+        "binguitoPrice": { "type": "number" },
+        "binguitoWinMode": { "type": "string", "enum": ["line", "four_corners", "full", "letter_x", "letter_l", "letter_c", "letter_o", "letter_u", "any_column", "col_b", "col_i", "col_n", "col_g", "col_o", "any_diagonal", "diag_main", "diag_anti"] },
+        "binguitoDrawnNumbers": { "type": "array" },
+        "binguitoLastDrawnNumber": { "type": "number" },
+        "transferHolder": { "type": "string", "maxLength": 100 },
+        "transferRut": { "type": "string", "maxLength": 32 },
+        "transferBank": { "type": "string", "maxLength": 80 },
+        "transferAccountType": { "type": "string", "maxLength": 60 },
+        "transferAccountNumber": { "type": "string", "maxLength": 60 },
+        "transferEmail": { "type": "string", "maxLength": 100 },
+        "transferWhatsapp": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerId", "title", "cause", "eventDate", "currency",
+        "cardPrice", "goalAmount", "winMode", "status",
+        "drawnNumbers", "lastDrawnNumber", "createdAt", "updatedAt"
+      ]
+    },
+    "Prize": {
+      "title": "Prize",
+      "description": "Premio adjuntado al bingo a beneficio para una ronda específica.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 300 },
+        "sponsor": { "type": "string", "maxLength": 100 },
+        "estimatedValue": { "type": "number" },
+        "roundOrder": { "type": "number" },
+        "winPattern": { "type": "string", "enum": ["line", "four_corners", "full", "letter_x", "letter_l", "letter_c", "letter_o", "letter_u", "any_column", "col_b", "col_i", "col_n", "col_g", "col_o", "any_diagonal", "diag_main", "diag_anti"] },
+        "gameType": { "type": "string", "enum": ["bingo5", "binguito5", "binguito3"] },
+        "imageUrl": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "won"] },
+        "winnerCardCode": { "type": "string", "maxLength": 32 },
+        "winnerName": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerId", "eventId", "title", "description", "sponsor",
+        "estimatedValue", "roundOrder", "winPattern", "imageUrl",
+        "status", "winnerCardCode", "winnerName", "createdAt", "updatedAt"
+      ]
+    },
+    "VirtualCard": {
+      "title": "VirtualCard",
+        "description": "Cartón virtual de 25 casillas (5x5) para Bingo o Binguito (o legado 3x3) ofrecido para el beneficio.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "cardType": { "type": "string", "enum": ["bingo5", "binguito5", "binguito3"] },
+        "numbers": { "type": "array" },
+        "status": { "type": "string", "enum": ["available", "reserved", "paid"] },
+        "buyerName": { "type": "string", "maxLength": 80 },
+        "buyerContact": { "type": "string", "maxLength": 80 },
+        "pricePaid": { "type": "number" },
+        "transferRef": { "type": "string", "maxLength": 80 },
+        "transferVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerId", "eventId", "code", "numbers", "status",
+        "buyerName", "buyerContact", "pricePaid", "createdAt", "updatedAt"
+      ]
+    },
+    "PublicEvent": {
+      "title": "PublicEvent",
+      "description": "Vista pública sin PII del evento para compartir mediante enlace web con participantes y mostrar datos de transferencia.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "cause": { "type": "string", "maxLength": 500 },
+        "eventDate": { "type": "string", "maxLength": 64 },
+        "currency": { "type": "string", "enum": ["USD", "CLP", "PEN", "MXN", "ARS", "COP", "EUR"] },
+        "cardPrice": { "type": "number" },
+        "winMode": { "type": "string", "enum": ["line", "four_corners", "full", "letter_x", "letter_l", "letter_c", "letter_o", "letter_u", "any_column", "col_b", "col_i", "col_n", "col_g", "col_o", "any_diagonal", "diag_main", "diag_anti"] },
+        "status": { "type": "string", "enum": ["selling", "live", "archived"] },
+        "drawnNumbers": { "type": "array" },
+        "lastDrawnNumber": { "type": "number" },
+        "binguitoPrice": { "type": "number" },
+        "binguitoWinMode": { "type": "string", "enum": ["line", "four_corners", "full", "letter_x", "letter_l", "letter_c", "letter_o", "letter_u", "any_column", "col_b", "col_i", "col_n", "col_g", "col_o", "any_diagonal", "diag_main", "diag_anti"] },
+        "binguitoDrawnNumbers": { "type": "array" },
+        "binguitoLastDrawnNumber": { "type": "number" },
+        "transferHolder": { "type": "string", "maxLength": 100 },
+        "transferRut": { "type": "string", "maxLength": 32 },
+        "transferBank": { "type": "string", "maxLength": 80 },
+        "transferAccountType": { "type": "string", "maxLength": 60 },
+        "transferAccountNumber": { "type": "string", "maxLength": 60 },
+        "transferEmail": { "type": "string", "maxLength": 100 },
+        "transferWhatsapp": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerId", "title", "cause", "eventDate", "currency",
+        "cardPrice", "winMode", "status", "drawnNumbers", "lastDrawnNumber", "updatedAt"
+      ]
+    },
+    "PublicTicket": {
+      "title": "PublicTicket",
+      "description": "Espejo público sin PII del cartón virtual para consulta de participantes mediante enlace web.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "cardType": { "type": "string", "enum": ["bingo5", "binguito5", "binguito3"] },
+        "numbers": { "type": "array" },
+        "status": { "type": "string", "enum": ["available", "reserved", "paid"] },
+        "buyerAlias": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerId", "eventId", "code", "numbers", "status", "buyerAlias", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/BenefitEvent" },
+      "description": "Eventos de bingo a beneficio propiedad de un organizador."
+    },
+    "/events/{eventId}/prizes/{prizeId}": {
+      "schema": { "$ref": "#/entities/Prize" },
+      "description": "Premios adjuntados a un evento de bingo."
+    },
+    "/events/{eventId}/cards/{cardId}": {
+      "schema": { "$ref": "#/entities/VirtualCard" },
+      "description": "Cartones virtuales emitidos y vendidos dentro de un evento."
+    },
+    "/publicEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/PublicEvent" },
+      "description": "Información pública de lectura directa para enlaces web de participantes."
+    },
+    "/publicEvents/{eventId}/prizes/{prizeId}": {
+      "schema": { "$ref": "#/entities/Prize" },
+      "description": "Premios públicos visibles en el enlace web del participante."
+    },
+    "/publicEvents/{eventId}/tickets/{cardId}": {
+      "schema": { "$ref": "#/entities/PublicTicket" },
+      "description": "Cartones públicos sin datos de contacto visibles en el enlace web."
+    }
+  }
+}
